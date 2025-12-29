@@ -1,0 +1,109 @@
+defaultTasks 'clean', 'test', 'aggregate'
+
+repositories {
+    mavenCentral()
+    mavenLocal()
+}
+
+buildscript {
+    repositories {
+        maven {
+            url "https://plugins.gradle.org/m2/"
+        }
+    }
+    dependencies {
+        classpath "net.serenity-bdd:serenity-gradle-plugin:4.2.30"
+        classpath "net.serenity-bdd:serenity-single-page-report:4.2.30"
+    }
+}
+
+
+apply plugin: 'java'
+apply plugin: 'eclipse'
+apply plugin: 'idea'
+apply plugin: "net.serenity-bdd.serenity-gradle-plugin"
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_16
+    targetCompatibility = JavaVersion.VERSION_16
+}
+ext {
+    serenity_version = '3.9.2'
+    junit_platform_launcher_version="1.13.0"
+    cucumber_junit_platform_engine_version="7.31.0"
+    junit_platform_suite_version="1.13.0"
+    junit_jupiter_engine_version="5.13.0"
+    junit_vintage_engine_version="5.13.0"
+    logback_classic_version="1.2.10"
+    assertj_core_version="3.23.1"
+}
+
+
+
+
+dependencies {
+        // reportes
+        implementation 'net.masterthought:cucumber-reporting:5.10.1'
+
+        testImplementation "net.serenity-bdd:serenity-junit5:${serenity_version}"
+        testImplementation "net.serenity-bdd:serenity-core:${serenity_version}"
+        testImplementation "net.serenity-bdd:serenity-cucumber:${serenity_version}"
+        testImplementation "net.serenity-bdd:serenity-screenplay:${serenity_version}"
+        testImplementation "net.serenity-bdd:serenity-screenplay-webdriver:${serenity_version}"
+        testImplementation "net.serenity-bdd:serenity-ensure:${serenity_version}"
+        testImplementation "org.junit.platform:junit-platform-launcher:${junit_platform_launcher_version}"
+        testImplementation "io.cucumber:cucumber-junit-platform-engine:${cucumber_junit_platform_engine_version}"
+        testImplementation "org.junit.platform:junit-platform-suite:${junit_platform_suite_version}"
+        testImplementation "org.junit.jupiter:junit-jupiter-engine:${junit_jupiter_engine_version}"
+        testImplementation "org.junit.vintage:junit-vintage-engine:${junit_vintage_engine_version}"
+        implementation "ch.qos.logback:logback-classic:${logback_classic_version}"
+        testImplementation "org.assertj:assertj-core:${assertj_core_version}"
+
+}
+
+configurations {
+    cucumberRuntime {
+        extendsFrom testImplementation
+    }
+}
+
+task cucumber(type: JavaExec) {
+    dependsOn assemble, testClasses
+
+    // Configuramos el entorno de ejecución
+    mainClass = "io.cucumber.core.cli.Main"
+    classpath = configurations.cucumberRuntime + sourceSets.main.output + sourceSets.test.output
+
+    // Los argumentos se pasan directamente como una lista
+    args = [
+            '--plugin', 'pretty',
+            '--plugin', 'html:target/cucumber-report.html',
+            '--plugin', 'json:target/report.json',
+            //'--plugin', 'net.serenitybdd.cucumber.CucumberPlugin',
+            '--glue', 'starter',    // Asegúrate que este sea el nombre de tu paquete de steps
+            'src/test/resources',  // Ruta a tus archivos .feature
+            //'--threads','3', // ejecucioón paralela
+            '--tags', project.hasProperty('testSuite') ? project.testSuite : '@Regression'
+    ]
+}
+
+
+test {
+    useJUnitPlatform()
+    testLogging.showStandardStreams = true
+}
+
+serenity {
+    reports = ["single-page-html"]
+}
+gradle.startParameter.continueOnFailure = true
+
+test.finalizedBy(aggregate, reports)
+
+task generateReport(type: JavaExec) {
+    dependsOn testClasses
+    mainClass = "util.ReportGenerator"
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+cucumber.finalizedBy(generateReport)
